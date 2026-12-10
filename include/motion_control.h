@@ -2,7 +2,7 @@
 
 #include <stdint.h>
 
-// Bind the board timers and current-sense pins to SimpleFOC open-loop control.
+// Bind board timers/current-sense pins and initialize sensorless motor control.
 // Gate outputs stay off until a USB spin command.
 void motion_control_init();
 void motion_control_loop();

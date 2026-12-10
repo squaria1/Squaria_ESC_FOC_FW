@@ -11,11 +11,7 @@
   "debug": {
     "jlink_device": "STM32G474VB",
     "openocd_target": "stm32g4x",
-    "svd_path": "STM32G474.svd",
-    "openocd_extra_args": [
-      "-c",
-      "reset_config srst_only srst_nogate connect_assert_srst"
-    ]
+    "svd_path": "STM32G474.svd"
   },
   "frameworks": ["arduino", "cmsis", "stm32cube"],
   "name": "STM32G474VBT6 (128KB Flash)",
