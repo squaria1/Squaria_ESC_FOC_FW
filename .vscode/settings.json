@@ -1,0 +1,35 @@
+{
+    "platformio-ide.showEditorTitleShortcuts": false,
+    "platformio-ide.toolbar": [
+        {
+            "text": "$(check)",
+            "tooltip": "Build using the installed PlatformIO Core",
+            "commands": [
+                {
+                    "id": "workbench.action.tasks.runTask",
+                    "args": "PlatformIO: Build (installed Core)"
+                }
+            ]
+        },
+        {
+            "text": "$(arrow-right)",
+            "tooltip": "Upload using the installed PlatformIO Core",
+            "commands": [
+                {
+                    "id": "workbench.action.tasks.runTask",
+                    "args": "PlatformIO: Upload (installed Core)"
+                }
+            ]
+        },
+        {
+            "text": "$(terminal)",
+            "tooltip": "Show printf on ST-Link SWO",
+            "commands": [
+                {
+                    "id": "workbench.action.tasks.runTask",
+                    "args": "ST-Link: SWO printf"
+                }
+            ]
+        }
+    ]
+}

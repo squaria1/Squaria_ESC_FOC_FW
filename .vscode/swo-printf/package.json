@@ -1,0 +1,26 @@
+{
+  "name": "swo-printf",
+  "displayName": "ST-Link SWO printf",
+  "description": "Command palette entry that runs the ST-Link SWO printf task.",
+  "version": "0.0.1",
+  "publisher": "squaria",
+  "engines": {
+    "vscode": "^1.70.0"
+  },
+  "categories": [
+    "Other"
+  ],
+  "activationEvents": [
+    "onCommand:squaria.swoPrintf"
+  ],
+  "main": "./extension.js",
+  "contributes": {
+    "commands": [
+      {
+        "command": "squaria.swoPrintf",
+        "title": "SWO printf",
+        "category": "ST-Link"
+      }
+    ]
+  }
+}

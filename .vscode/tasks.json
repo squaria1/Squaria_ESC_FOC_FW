@@ -1,0 +1,69 @@
+{
+    "version": "2.0.0",
+    "tasks": [
+        {
+            "label": "PlatformIO: Build (installed Core)",
+            "type": "process",
+            "command": "${userHome}/.platformio/penv/bin/platformio",
+            "windows": {
+                "command": "${userHome}/.platformio/penv/Scripts/platformio.exe"
+            },
+            "args": [
+                "run",
+                "--environment",
+                "stm32g474vbt6"
+            ],
+            "options": {
+                "cwd": "${workspaceFolder}"
+            },
+            "group": "build",
+            "problemMatcher": []
+        },
+        {
+            "label": "PlatformIO: Upload (installed Core)",
+            "type": "process",
+            "command": "${userHome}/.platformio/penv/bin/platformio",
+            "windows": {
+                "command": "${userHome}/.platformio/penv/Scripts/platformio.exe"
+            },
+            "args": [
+                "run",
+                "--target",
+                "upload",
+                "--environment",
+                "stm32g474vbt6"
+            ],
+            "options": {
+                "cwd": "${workspaceFolder}"
+            },
+            "problemMatcher": []
+        },
+        {
+            "label": "ST-Link: SWO printf",
+            "type": "process",
+            "command": "python3",
+            "windows": {
+                "command": "python",
+                "args": [
+                    "${workspaceFolder}/.vscode/swo_printf.py",
+                    "${userHome}/.platformio/packages/tool-openocd/bin/openocd.exe",
+                    "${userHome}/.platformio/packages/tool-openocd/openocd/scripts"
+                ]
+            },
+            "args": [
+                "${workspaceFolder}/.vscode/swo_printf.py",
+                "${userHome}/.platformio/packages/tool-openocd/bin/openocd",
+                "${userHome}/.platformio/packages/tool-openocd/openocd/scripts"
+            ],
+            "options": {
+                "cwd": "${workspaceFolder}"
+            },
+            "presentation": {
+                "reveal": "always",
+                "panel": "dedicated",
+                "focus": true
+            },
+            "problemMatcher": []
+        }
+    ]
+}
