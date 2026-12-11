@@ -127,7 +127,9 @@ def main():
 
             if row and row[0].strip().lower() == "time":
                 candidate = [field.strip() for field in row]
-                if len(candidate) == len(set(candidate)) and {"time", "cmd", "est"} <= set(candidate):
+                fields = set(candidate)
+                has_speed_fields = {"cmd0", "est0"} <= fields or {"cmd", "est"} <= fields
+                if len(candidate) == len(fields) and "time" in fields and has_speed_fields:
                     header = candidate
                     print(f"CSV header accepted ({len(header)} columns).", file=sys.stderr, flush=True)
                 else:

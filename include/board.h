@@ -8,7 +8,7 @@ static constexpr uint32_t kSysClkHz = 168000000UL;
 // One knob for every motor. TIM1, TIM8 and TIM20 use this switching frequency,
 // and the closed-loop ISR runs once per period. Lower it if three motors do
 // not fit in the period. Center-aligned: f = f_tim / (2 * (ARR + 1)).
-static constexpr uint32_t kPwmHz = 20000UL;
+static constexpr uint32_t kPwmHz = 10000UL;
 static constexpr uint32_t kPwmArr = (kSysClkHz / (2UL * kPwmHz)) - 1UL;
 static constexpr uint32_t kDeadTimeNs = 1000UL;
 static constexpr uint32_t kAdcClkDiv = 4UL;

@@ -6,72 +6,106 @@
         <DockSplitter count="1" orientation="-" sizes="1.00000000">
           <DockSplitter count="3" orientation="|" sizes="0.33333333;0.33333333;0.33333334">
             <DockSplitter count="3" orientation="-" sizes="0.33333333;0.33333333;0.33333334">
-              <DockArea id="motor0-speed-area" name="Motor 0 Speed">
-                <plot id="motor0-speed" mode="TimeSeries" style="Lines" title="Motor 0 Speed" tracker_enabled="true">
-                  <curve color="#1f77b4" field="cmd" topic="udp/data" visible="true"/>
-                  <curve color="#d62728" field="est" topic="udp/data" visible="true"/>
+              <DockArea id="all-speeds-area" name="All Motor Speeds">
+                <plot id="all-speeds" mode="TimeSeries" style="Lines" title="Target and Estimated Speed (All Motors)" tracker_enabled="true">
+                  <curve color="#1f77b4" field="cmd0" topic="udp/data" visible="true"/>
+                  <curve color="#aec7e8" field="est0" topic="udp/data" visible="true"/>
+                  <curve color="#ff7f0e" field="cmd1" topic="udp/data" visible="true"/>
+                  <curve color="#ffbb78" field="est1" topic="udp/data" visible="true"/>
+                  <curve color="#2ca02c" field="cmd2" topic="udp/data" visible="true"/>
+                  <curve color="#98df8a" field="est2" topic="udp/data" visible="true"/>
                 </plot>
               </DockArea>
-              <DockArea id="motor0-current-area" name="Motor 0 DQ Current">
-                <plot id="motor0-current" mode="TimeSeries" style="Lines" title="Motor 0 DQ Current" tracker_enabled="true">
-                  <curve color="#1f77b4" field="id" topic="udp/data" visible="true"/>
-                  <curve color="#d62728" field="iq" topic="udp/data" visible="true"/>
-                  <curve color="#2ca02c" field="iqref" topic="udp/data" visible="true"/>
+              <DockArea id="all-voltages-area" name="All Motor Voltages">
+                <plot id="all-voltages" mode="TimeSeries" style="Lines" title="D/Q and Startup Voltage (All Motors)" tracker_enabled="true">
+                  <curve color="#1f77b4" field="vd0" topic="udp/data" visible="false"/>
+                  <curve color="#ff7f0e" field="vd1" topic="udp/data" visible="false"/>
+                  <curve color="#2ca02c" field="vd2" topic="udp/data" visible="false"/>
+                  <curve color="#1f77b4" field="vq0" topic="udp/data" visible="true"/>
+                  <curve color="#ff7f0e" field="vq1" topic="udp/data" visible="true"/>
+                  <curve color="#2ca02c" field="vq2" topic="udp/data" visible="true"/>
+                  <curve color="#aec7e8" field="vstart0" topic="udp/data" visible="false"/>
+                  <curve color="#ffbb78" field="vstart1" topic="udp/data" visible="false"/>
+                  <curve color="#98df8a" field="vstart2" topic="udp/data" visible="false"/>
                 </plot>
               </DockArea>
-              <DockArea id="motor0-voltage-area" name="Motor 0 Voltage">
-                <plot id="motor0-voltage" mode="TimeSeries" style="Lines" title="Motor 0 Voltage" tracker_enabled="true">
-                  <curve color="#1f77b4" field="vd" topic="udp/data" visible="true"/>
-                  <curve color="#d62728" field="vq" topic="udp/data" visible="true"/>
-                  <curve color="#2ca02c" field="vstart" topic="udp/data" visible="true"/>
+              <DockArea id="dq-current-area" name="All Motor DQ Currents">
+                <plot id="dq-current" mode="TimeSeries" style="Lines" title="D/Q Current (Diagnostic)" tracker_enabled="true">
+                  <curve color="#1f77b4" field="id0" topic="udp/data" visible="true"/>
+                  <curve color="#aec7e8" field="iq0" topic="udp/data" visible="true"/>
+                  <curve color="#ff7f0e" field="id1" topic="udp/data" visible="true"/>
+                  <curve color="#ffbb78" field="iq1" topic="udp/data" visible="true"/>
+                  <curve color="#2ca02c" field="id2" topic="udp/data" visible="true"/>
+                  <curve color="#98df8a" field="iq2" topic="udp/data" visible="true"/>
+                  <curve color="#d62728" field="iqref0" topic="udp/data" visible="false"/>
+                  <curve color="#9467bd" field="iqref1" topic="udp/data" visible="false"/>
+                  <curve color="#8c564b" field="iqref2" topic="udp/data" visible="false"/>
                 </plot>
               </DockArea>
             </DockSplitter>
             <DockSplitter count="3" orientation="-" sizes="0.33333333;0.33333333;0.33333334">
-              <DockArea id="phase-current-area" name="Motor 0 Phase Current">
-                <plot id="phase-current" mode="TimeSeries" style="Lines" title="Motor 0 Phase Current" tracker_enabled="true">
+              <DockArea id="motor0-phase-current-area" name="Motor 0 Phase Current">
+                <plot id="motor0-phase-current" mode="TimeSeries" style="Lines" title="Motor 0 Phase Current" tracker_enabled="true">
                   <curve color="#1f77b4" field="i0a" topic="udp/data" visible="true"/>
                   <curve color="#d62728" field="i0b" topic="udp/data" visible="true"/>
                   <curve color="#2ca02c" field="i0c" topic="udp/data" visible="true"/>
                 </plot>
               </DockArea>
-              <DockArea id="other-speed-area" name="Motors 1 and 2 Speed">
-                <plot id="other-speed" mode="TimeSeries" style="Lines" title="Motors 1 and 2 Speed" tracker_enabled="true">
-                  <curve color="#1f77b4" field="est1" topic="udp/data" visible="true"/>
-                  <curve color="#d62728" field="est2" topic="udp/data" visible="true"/>
+              <DockArea id="motor1-phase-current-area" name="Motor 1 Phase Current">
+                <plot id="motor1-phase-current" mode="TimeSeries" style="Lines" title="Motor 1 Phase Current" tracker_enabled="true">
+                  <curve color="#1f77b4" field="i1a" topic="udp/data" visible="true"/>
+                  <curve color="#d62728" field="i1b" topic="udp/data" visible="true"/>
+                  <curve color="#2ca02c" field="i1c" topic="udp/data" visible="true"/>
                 </plot>
               </DockArea>
-              <DockArea id="other-voltage-area" name="Motors 1 and 2 Q Voltage">
-                <plot id="other-voltage" mode="TimeSeries" style="Lines" title="Motors 1 and 2 Q Voltage" tracker_enabled="true">
-                  <curve color="#1f77b4" field="vq1" topic="udp/data" visible="true"/>
-                  <curve color="#d62728" field="vq2" topic="udp/data" visible="true"/>
+              <DockArea id="motor2-phase-current-area" name="Motor 2 Phase Current">
+                <plot id="motor2-phase-current" mode="TimeSeries" style="Lines" title="Motor 2 Phase Current" tracker_enabled="true">
+                  <curve color="#1f77b4" field="i2a" topic="udp/data" visible="true"/>
+                  <curve color="#d62728" field="i2b" topic="udp/data" visible="true"/>
+                  <curve color="#2ca02c" field="i2c" topic="udp/data" visible="true"/>
                 </plot>
               </DockArea>
             </DockSplitter>
-            <DockSplitter count="4" orientation="-" sizes="0.25000000;0.25000000;0.25000000;0.25000000">
+            <DockSplitter count="5" orientation="-" sizes="0.20000000;0.20000000;0.20000000;0.20000000;0.20000000">
+              <DockArea id="bemf-area" name="All Motor BEMF">
+                <plot id="bemf" mode="TimeSeries" style="Lines" title="BEMF Magnitude (All Motors)" tracker_enabled="true">
+                  <curve color="#1f77b4" field="bemf0" topic="udp/data" visible="true"/>
+                  <curve color="#ff7f0e" field="bemf1" topic="udp/data" visible="true"/>
+                  <curve color="#2ca02c" field="bemf2" topic="udp/data" visible="true"/>
+                </plot>
+              </DockArea>
+              <DockArea id="observer-area" name="All Motor Observer">
+                <plot id="observer" mode="TimeSeries" style="Lines" title="Observer Lock / Loss (All Motors)" tracker_enabled="true">
+                  <curve color="#1f77b4" field="lock0" topic="udp/data" visible="true"/>
+                  <curve color="#d62728" field="loss0" topic="udp/data" visible="true"/>
+                  <curve color="#ff7f0e" field="lock1" topic="udp/data" visible="true"/>
+                  <curve color="#9467bd" field="loss1" topic="udp/data" visible="true"/>
+                  <curve color="#2ca02c" field="lock2" topic="udp/data" visible="true"/>
+                  <curve color="#8c564b" field="loss2" topic="udp/data" visible="true"/>
+                </plot>
+              </DockArea>
               <DockArea id="battery-area" name="Battery">
                 <plot id="battery" mode="TimeSeries" style="Lines" title="Battery Voltage" tracker_enabled="true">
                   <curve color="#1f77b4" field="vbat" topic="udp/data" visible="true"/>
                 </plot>
               </DockArea>
-              <DockArea id="observer-area" name="Observer">
-                <plot id="observer" mode="TimeSeries" style="Lines" title="Observer Lock / Loss" tracker_enabled="true">
-                  <curve color="#1f77b4" field="lock" topic="udp/data" visible="true"/>
-                  <curve color="#d62728" field="loss" topic="udp/data" visible="true"/>
-                </plot>
-              </DockArea>
-              <DockArea id="status-area" name="Status">
-                <plot id="status" mode="TimeSeries" style="Lines" title="Motor Status" tracker_enabled="true">
-                  <curve color="#1f77b4" field="startup" topic="udp/data" visible="true"/>
-                  <curve color="#d62728" field="emergency" topic="udp/data" visible="true"/>
+              <DockArea id="status-area" name="All Motor Status">
+                <plot id="status" mode="TimeSeries" style="Lines" title="Startup / Emergency / Mode (All Motors)" tracker_enabled="true">
+                  <curve color="#1f77b4" field="startup0" topic="udp/data" visible="true"/>
+                  <curve color="#d62728" field="emergency0" topic="udp/data" visible="true"/>
                   <curve color="#2ca02c" field="mode0" topic="udp/data" visible="true"/>
-                  <curve color="#9467bd" field="mode1" topic="udp/data" visible="true"/>
-                  <curve color="#ff7f0e" field="mode2" topic="udp/data" visible="true"/>
+                  <curve color="#ff7f0e" field="startup1" topic="udp/data" visible="true"/>
+                  <curve color="#9467bd" field="emergency1" topic="udp/data" visible="true"/>
+                  <curve color="#8c564b" field="mode1" topic="udp/data" visible="true"/>
+                  <curve color="#17becf" field="startup2" topic="udp/data" visible="true"/>
+                  <curve color="#e377c2" field="emergency2" topic="udp/data" visible="true"/>
+                  <curve color="#7f7f7f" field="mode2" topic="udp/data" visible="true"/>
                 </plot>
               </DockArea>
-              <DockArea id="telemetry-rate-area" name="USB Telemetry Rate">
-                <plot id="telemetry-rate" mode="TimeSeries" style="Lines" title="USB Telemetry Rate (Hz)" tracker_enabled="true">
-                  <curve color="#1f77b4" field="telem_hz" topic="udp/data" visible="true"/>
+              <DockArea id="telemetry-rate-area" name="Telemetry Rates">
+                <plot id="telemetry-rate" mode="TimeSeries" style="Lines" title="ADC / USB Telemetry Rate (Hz)" tracker_enabled="true">
+                  <curve color="#1f77b4" field="adc_hz" topic="udp/data" visible="true"/>
+                  <curve color="#d62728" field="telem_hz" topic="udp/data" visible="true"/>
                 </plot>
               </DockArea>
             </DockSplitter>

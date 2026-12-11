@@ -35,7 +35,7 @@ static constexpr uint8_t kFastCaptureRingSize = 8;
 static constexpr uint8_t kFastCaptureRingMask =
     static_cast<uint8_t>(kFastCaptureRingSize - 1U);
 static constexpr uint8_t kFastCaptureMotorIndex = kMotor0Index;
-static constexpr uint8_t kFastCaptureLeadingEmptyColumns = 38;
+static constexpr uint8_t kFastCaptureLeadingEmptyColumns = 54;
 static constexpr size_t kTelemetryBufferCapacity = 768;
 static constexpr size_t kUsbCommandBufferCapacity = 48;
 static constexpr size_t kMaximumUsbCommandLength = kUsbCommandBufferCapacity - 1U;
@@ -111,7 +111,7 @@ static constexpr float kPeakPhaseCurrentA = 30.0f;
 static constexpr float kAlignSeconds = 0.6f;
 static constexpr float kStartupRampSeconds = 6.0f;
 static constexpr float kAlignVoltageV = 0.45f;
-static constexpr float kStartupRunVoltageV = 1.2f;
+static constexpr float kStartupRunVoltageV = 0.8f;
 static constexpr float kStartupCurrentLimitA = 8.0f;
 static constexpr float kStartupVoltageUpPerTick = 0.0001f;   // 2 V/s
 static constexpr float kStartupVoltageDownPerTick = 0.001f;  // 20 V/s cap
@@ -119,12 +119,12 @@ static constexpr float kObserverBemfLockV = 0.06f;
 static constexpr float kObserverLockSpeedRadS = 15.0f;
 static constexpr float kSensorlessMinMechanicalRadS = 20.0f;
 static constexpr float kStartupMaxMechanicalRadS = 30.0f;
-static constexpr float kSpeedSlewRadS2 = 8.0f;
+static constexpr float kSpeedSlewRadS2 = 30.0f;
 static constexpr float kClosedLoopVoltageLimitV = 6.0f;
 static constexpr float kClosedLoopCurrentLimitA = 3.0f;
 static constexpr float kObserverBemfFilterHz = 120.0f;
 static constexpr float kObserverCorrectionGain = 8.0f;
-static constexpr float kStartupFeedforwardMinimumV = 0.8f;
+static constexpr float kStartupFeedforwardMinimumV = 0.3f;
 static constexpr float kStartupFeedforwardMaximumV = 2.0f;
 static constexpr float kSecondsPerMinute = 60.0f;
 static constexpr float kKvRadPerVolt =
@@ -901,10 +901,13 @@ void motion_control_on_pwm_control() {
 }
 
 static const char kCsvHeader[] =
-    "time,cmd,est,elec,id,iq,iqref,vd,vq,bemf,vstart,"
-    "i0a,i0b,i0c,i1a,i1b,i1c,i2a,i2b,i2c,vbat,lock,loss,"
-    "startup,emergency,mode0,adc_hz,telem_hz,"
-    "est1,bemf1,vq1,startup1,mode1,est2,bemf2,vq2,startup2,mode2,"
+    "time,cmd0,est0,cmd1,est1,cmd2,est2,"
+    "i0a,i0b,i0c,i1a,i1b,i1c,i2a,i2b,i2c,"
+    "vd0,vd1,vd2,vq0,vq1,vq2,vstart0,vstart1,vstart2,"
+    "id0,id1,id2,iq0,iq1,iq2,iqref0,iqref1,iqref2,"
+    "bemf0,bemf1,bemf2,vbat,lock0,loss0,lock1,loss1,lock2,loss2,"
+    "startup0,emergency0,mode0,startup1,emergency1,mode1,"
+    "startup2,emergency2,mode2,adc_hz,telem_hz,"
     "fast_ia,fast_ib,fast_ic,fast_id,fast_iq,fast_uq,fast_theta,fast_est\n";
 
 static TelemetryMode telemetry_mode(int index) {
@@ -950,12 +953,6 @@ void motion_control_loop() {
   static uint16_t frames_in_window = 0;
   static uint16_t telem_hz = 0;
   static uint32_t adc_hz = 0;
-  static float slow_i1a = 0.0f;
-  static float slow_i1b = 0.0f;
-  static float slow_i1c = 0.0f;
-  static float slow_i2a = 0.0f;
-  static float slow_i2b = 0.0f;
-  static float slow_i2c = 0.0f;
   static float slow_vbat = 0.0f;
   static char telemetry[kTelemetryBufferCapacity];
   static const char *pending = nullptr;
@@ -969,14 +966,6 @@ void motion_control_loop() {
     const uint32_t previous_slow_ms = last_slow_ms;
     last_slow_ms = now;
     if (board_adc_scan()) {
-      const PhaseCurrent_s i1 = current1.getPhaseCurrents();
-      const PhaseCurrent_s i2 = current2.getPhaseCurrents();
-      slow_i1a = i1.a;
-      slow_i1b = i1.b;
-      slow_i1c = i1.c;
-      slow_i2a = i2.a;
-      slow_i2b = i2.b;
-      slow_i2c = i2.c;
       slow_vbat = board_battery_voltage();
       const uint32_t sample_count = board_motor0_sample_count();
       if (previous_slow_ms != 0U && (now - previous_slow_ms) > 0U) {
@@ -1020,44 +1009,65 @@ void motion_control_loop() {
           rate_window_us = now_us;
         }
         const PhaseCurrent_s i0 = current0.getPhaseCurrents();
+        const PhaseCurrent_s i1 = current1.getPhaseCurrents();
+        const PhaseCurrent_s i2 = current2.getPhaseCurrents();
         const int length = snprintf(
             telemetry, sizeof(telemetry),
-            "%.6f,%.2f,%.2f,%.3f,%.3f,%.3f,%.3f,%.3f,%.3f,%.3f,%.3f,"
-            "%.3f,%.3f,%.3f,%.2f,%.2f,%.2f,%.2f,%.2f,%.2f,%.1f,%u,%u,"
-            "%u,%u,%u,%.0f,%.0f,%.2f,%.3f,%.3f,%u,%u,%.2f,%.3f,%.3f,%u,%u"
-            ",,,,,,,,\n",
+            "%.6f,"
+            "%.2f,%.2f,%.2f,%.2f,%.2f,%.2f,"
+            "%.3f,%.3f,%.3f,%.3f,%.3f,%.3f,%.3f,%.3f,%.3f,"
+            "%.3f,%.3f,%.3f,%.3f,%.3f,%.3f,%.3f,%.3f,%.3f,"
+            "%.3f,%.3f,%.3f,%.3f,%.3f,%.3f,%.3f,%.3f,%.3f,"
+            "%.3f,%.3f,%.3f,%.1f,%u,%u,%u,%u,%u,%u,"
+            "%u,%u,%u,%u,%u,%u,%u,%u,%u,%.0f,%.0f,,,,,,,,\n",
             static_cast<double>(now_us) * kSecondsPerMicrosecond,
             static_cast<double>(target_rad_s[kMotor0Index]),
             static_cast<double>(sensorless[kMotor0Index].mechanical_velocity),
-            static_cast<double>(sensorless[kMotor0Index].electrical_angle),
-            static_cast<double>(sensorless[kMotor0Index].d_current),
-            static_cast<double>(sensorless[kMotor0Index].q_current),
-            static_cast<double>(sensorless[kMotor0Index].q_current_reference),
-            static_cast<double>(sensorless[kMotor0Index].d_voltage),
-            static_cast<double>(sensorless[kMotor0Index].q_voltage),
-            static_cast<double>(sensorless[kMotor0Index].bemf_magnitude),
-            static_cast<double>(sensorless[kMotor0Index].startup_voltage_command),
+            static_cast<double>(target_rad_s[kMotor1Index]),
+            static_cast<double>(sensorless[kMotor1Index].mechanical_velocity),
+            static_cast<double>(target_rad_s[kMotor2Index]),
+            static_cast<double>(sensorless[kMotor2Index].mechanical_velocity),
             static_cast<double>(i0.a), static_cast<double>(i0.b), static_cast<double>(i0.c),
-            static_cast<double>(slow_i1a), static_cast<double>(slow_i1b),
-            static_cast<double>(slow_i1c), static_cast<double>(slow_i2a),
-            static_cast<double>(slow_i2b), static_cast<double>(slow_i2c),
+            static_cast<double>(i1.a), static_cast<double>(i1.b), static_cast<double>(i1.c),
+            static_cast<double>(i2.a), static_cast<double>(i2.b), static_cast<double>(i2.c),
+            static_cast<double>(sensorless[kMotor0Index].d_voltage),
+            static_cast<double>(sensorless[kMotor1Index].d_voltage),
+            static_cast<double>(sensorless[kMotor2Index].d_voltage),
+            static_cast<double>(sensorless[kMotor0Index].q_voltage),
+            static_cast<double>(sensorless[kMotor1Index].q_voltage),
+            static_cast<double>(sensorless[kMotor2Index].q_voltage),
+            static_cast<double>(sensorless[kMotor0Index].startup_voltage_command),
+            static_cast<double>(sensorless[kMotor1Index].startup_voltage_command),
+            static_cast<double>(sensorless[kMotor2Index].startup_voltage_command),
+            static_cast<double>(sensorless[kMotor0Index].d_current),
+            static_cast<double>(sensorless[kMotor1Index].d_current),
+            static_cast<double>(sensorless[kMotor2Index].d_current),
+            static_cast<double>(sensorless[kMotor0Index].q_current),
+            static_cast<double>(sensorless[kMotor1Index].q_current),
+            static_cast<double>(sensorless[kMotor2Index].q_current),
+            static_cast<double>(sensorless[kMotor0Index].q_current_reference),
+            static_cast<double>(sensorless[kMotor1Index].q_current_reference),
+            static_cast<double>(sensorless[kMotor2Index].q_current_reference),
+            static_cast<double>(sensorless[kMotor0Index].bemf_magnitude),
+            static_cast<double>(sensorless[kMotor1Index].bemf_magnitude),
+            static_cast<double>(sensorless[kMotor2Index].bemf_magnitude),
             static_cast<double>(slow_vbat),
             static_cast<unsigned>(sensorless[kMotor0Index].observer_lock_count),
             static_cast<unsigned>(sensorless[kMotor0Index].observer_loss_count),
+            static_cast<unsigned>(sensorless[kMotor1Index].observer_lock_count),
+            static_cast<unsigned>(sensorless[kMotor1Index].observer_loss_count),
+            static_cast<unsigned>(sensorless[kMotor2Index].observer_lock_count),
+            static_cast<unsigned>(sensorless[kMotor2Index].observer_loss_count),
             sensorless[kMotor0Index].startup_complete ? 1U : 0U,
             sensorless[kMotor0Index].emergency_stopped ? 1U : 0U,
             static_cast<unsigned>(telemetry_mode(kMotor0Index)),
-            static_cast<double>(adc_hz), static_cast<double>(telem_hz),
-            static_cast<double>(sensorless[kMotor1Index].mechanical_velocity),
-            static_cast<double>(sensorless[kMotor1Index].bemf_magnitude),
-            static_cast<double>(sensorless[kMotor1Index].q_voltage),
             sensorless[kMotor1Index].startup_complete ? 1U : 0U,
+            sensorless[kMotor1Index].emergency_stopped ? 1U : 0U,
             static_cast<unsigned>(telemetry_mode(kMotor1Index)),
-            static_cast<double>(sensorless[kMotor2Index].mechanical_velocity),
-            static_cast<double>(sensorless[kMotor2Index].bemf_magnitude),
-            static_cast<double>(sensorless[kMotor2Index].q_voltage),
             sensorless[kMotor2Index].startup_complete ? 1U : 0U,
-            static_cast<unsigned>(telemetry_mode(kMotor2Index)));
+            sensorless[kMotor2Index].emergency_stopped ? 1U : 0U,
+            static_cast<unsigned>(telemetry_mode(kMotor2Index)),
+            static_cast<double>(adc_hz), static_cast<double>(telem_hz));
         if (length > 0 && static_cast<size_t>(length) < sizeof(telemetry)) {
           pending = telemetry;
           pending_length = static_cast<size_t>(length);
