@@ -10,7 +10,7 @@ static constexpr uint32_t kSysClkHz = 168000000UL;
 // not fit in the period. Center-aligned: f = f_tim / (2 * (ARR + 1)).
 static constexpr uint32_t kPwmHz = 10000UL;
 static constexpr uint32_t kPwmArr = (kSysClkHz / (2UL * kPwmHz)) - 1UL;
-static constexpr uint32_t kDeadTimeNs = 1000UL;
+static constexpr uint32_t kDeadTimeNs = 400UL;
 static constexpr uint32_t kAdcClkDiv = 4UL;
 
 static_assert(kPwmHz >= 5000UL && kPwmHz <= 40000UL, "PWM frequency out of range");
