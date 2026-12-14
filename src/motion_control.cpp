@@ -1,6 +1,7 @@
 #include "motion_control.h"
 
 #include "board.h"
+#include "receiver_input.h"
 
 #include <SimpleFOC.h>
 #include <stm32g4xx_ll_tim.h>
@@ -19,7 +20,6 @@ static constexpr int kPhaseCount = 3;
 static constexpr int kPhaseAIndex = 0;
 static constexpr int kPhaseBIndex = 1;
 static constexpr int kPhaseCIndex = 2;
-static constexpr int kReceiverChannelCount = 6;
 static constexpr int kPwmOutputCount = 6;
 static constexpr int kMotorTimerCount = 1;
 static constexpr int kPwmPhaseAHighIndex = 0;
@@ -47,8 +47,6 @@ static constexpr uint16_t kMinimumCaptureDecimation = 1;
 static constexpr uint16_t kMaximumCaptureDecimation = 200;
 static constexpr uint16_t kMinimumCaptureSamples = 1;
 static constexpr uint16_t kMaximumCaptureSamples = 400;
-static constexpr uint16_t kMinimumReceiverPulseWidthUs = 800;
-static constexpr uint16_t kMaximumReceiverPulseWidthUs = 2200;
 static constexpr uint32_t kCurrentCalibrationSampleDelayUs = 50;
 static constexpr uint32_t kInitializationNopCount = 1000000UL;
 static constexpr uint32_t kSlowTelemetryUpdatePeriodMs = 200;
@@ -62,6 +60,7 @@ static constexpr double kSecondsPerMicrosecond = 1.0e-6;
 static constexpr float kRadiansPerRevolution = 6.2831853071795864769f;
 static constexpr float kSqrtThree = 1.73205080757f;
 static constexpr float kMinimumCalibrationBatteryVoltageV = 10.0f;
+static constexpr float kBatteryRemovedVoltageV = 8.0f;
 static constexpr float kCommandDeadbandRadS = 0.05f;
 static constexpr float kSpeedChangeThresholdRadS = 5.0f;
 static constexpr float kSpeedSettledToleranceRadS = 5.0f;
@@ -122,7 +121,7 @@ static constexpr float kObserverBemfLockV = 0.06f;
 static constexpr float kObserverLockSpeedRadS = 15.0f;
 static constexpr float kSensorlessMinMechanicalRadS = 20.0f;
 static constexpr float kStartupMaxMechanicalRadS = 30.0f;
-static constexpr float kSpeedSlewRadS2 = 30.0f;
+static constexpr float kSpeedSlewRadS2 = 60.0f;
 // 6 V across 63 mOhm is a stall current well above 30 A. The torque loop may
 // use at most 3 V, and only by slewing a few tens of millivolts per sample.
 static constexpr float kClosedLoopVoltageLimitV = 3.0f;
@@ -153,14 +152,19 @@ static constexpr float kMisalignedDCurrentA = 4.0f;
 static constexpr float kHoldingCurrentA = 3.5f;
 static constexpr float kHoldingCurrentMaxA = 8.0f;
 static constexpr float kMinimumRunningVoltageV = 0.70f;
-static constexpr float kStallCurrentA = 26.0f;
+static constexpr float kIdleHoldVoltageV = 0.35f;
+static constexpr float kIdleCommandRadS = 1.0f;
+// Stall knobs. Raise these if a normal spin is called a stall. Lower them if a
+// real finger stall is missed. kStallDetectSamples is the time, in 100 us
+// control steps, that the condition must stay true.
+static constexpr float kStallCurrentA = 30.0f;
 static constexpr float kFoldbackCurrentA = 28.0f;
-static constexpr float kStallFloorRiseA = 2.5f;
+static constexpr float kStallFloorRiseA = 6.0f;
 static constexpr float kStallFloorMinSpeed = 45.0f;
 static constexpr float kStallHighCurrentA = 9.0f;
-static constexpr float kStallHighFractionRise = 0.22f;
-static constexpr float kStallRiseA = 3.2f;
-static constexpr uint16_t kStallDetectSamples = 800;
+static constexpr float kStallHighFractionRise = 0.45f;
+static constexpr float kStallRiseA = 7.0f;
+static constexpr uint16_t kStallDetectSamples = 2500;
 static constexpr uint8_t kMaximumStallRecoveries = 6;
 static constexpr float kRecoveryCoastSeconds = 0.04f;
 static constexpr float kRecoveryAccelRadS2 = 90.0f;
@@ -267,9 +271,6 @@ static BLDCDriver6PWM *const drivers[kMotorCount] = {&driver0, &driver1, &driver
 static InlineCurrentSense *const currents[kMotorCount] = {&current0, &current1, &current2};
 static TIM_HandleTypeDef *const pwm_timers[kMotorCount] = {&htim_mot0, &htim_mot1, &htim_mot2};
 
-static volatile uint16_t rx_us[kReceiverChannelCount];
-static uint8_t rx_level[kReceiverChannelCount];
-static uint16_t rx_rise[kReceiverChannelCount];
 static float target_rad_s[kMotorCount];
 static bool motor_live[kMotorCount];
 static bool armed = false;
@@ -278,6 +279,7 @@ static volatile uint16_t g_capture_decimation = kDefaultCaptureDecimation;
 static volatile uint16_t g_telemetry_hz = kDefaultTelemetryRateHz;
 static volatile bool g_torque_allowed = false;
 static volatile bool g_force_recovery = false;
+static bool battery_offset_latched = false;
 
 struct SensorlessState {
   float estimator_i_alpha = 0.0f;
@@ -412,16 +414,6 @@ static void queue_fast_capture(float ia, float ib, float ic, const SensorlessSta
   --g_capture_remaining;
 }
 
-struct RxPin {
-  GPIO_TypeDef *port;
-  uint16_t pin;
-};
-
-static const RxPin rx_pins[kReceiverChannelCount] = {
-    {GPIOD, GPIO_PIN_3}, {GPIOD, GPIO_PIN_4}, {GPIOD, GPIO_PIN_7},
-    {GPIOD, GPIO_PIN_6}, {GPIOB, GPIO_PIN_4}, {GPIOB, GPIO_PIN_5},
-};
-
 // Replaces SimpleFOC's weak inline reader so it uses the board ADC scan.
 float _readADCVoltageInline(const int pin, const void *cs_params) {
   (void)cs_params;
@@ -515,22 +507,7 @@ static void calibrate_current_offsets() {
   }
 }
 
-void motion_control_on_tim1_update() {
-  const uint16_t now = static_cast<uint16_t>(TIM2->CNT);
-  for (int i = 0; i < kReceiverChannelCount; ++i) {
-    const uint8_t level = HAL_GPIO_ReadPin(rx_pins[i].port, rx_pins[i].pin) == GPIO_PIN_SET ? 1U : 0U;
-    if (level != 0U && rx_level[i] == 0U) {
-      rx_rise[i] = now;
-    } else if (level == 0U && rx_level[i] != 0U) {
-      const uint16_t width = static_cast<uint16_t>(now - rx_rise[i]);
-      if (width >= kMinimumReceiverPulseWidthUs &&
-          width <= kMaximumReceiverPulseWidthUs) {
-        rx_us[i] = width;
-      }
-    }
-    rx_level[i] = level;
-  }
-}
+void motion_control_on_tim1_update() {}
 
 void motion_control_init() {
   bind_driver(driver0, &htim_mot0, mot_hw[kMotor0Index]);
@@ -544,8 +521,11 @@ void motion_control_init() {
     __NOP();
   }
   calibrate_current_offsets();
+  if (board_battery_voltage() >= kMinimumCalibrationBatteryVoltageV) {
+    battery_offset_latched = true;
+  }
 
-  printf("USB commands: spin [rad/s] | m <%u-%u> <rad/s> | rate <%u-%u> | cal | stop\r\n"
+  printf("USB commands: spin [rad/s] | m <%u-%u> <rad/s> | rate <%u-%u> | rx | cal | stop\r\n"
          "plots: PlotJuggler CSV on this USB CDC port. Use `rate <%u-%u>` to set the stream rate.\r\n"
          "CSV mode fields: %u=idle, %u=startup, %u=closed, %u=emergency, %u=torque.\r\n"
          "spin alone is %4.1f rad/s, clamped to +/- %3.1f. Gates stay off until then.\r\n"
@@ -620,8 +600,17 @@ void motion_control_arm(bool on) {
     return;
   }
   for (int i = 0; i < kMotorCount; ++i) {
+    // A latched trip must stay visible. Starting here would wipe the flag and
+    // begin the open-loop align before telemetry can show emergency.
+    if (sensorless[i].emergency_stopped) {
+      continue;
+    }
+    // A zero command is idle, not a stop. Only motion_control_arm(false) and
+    // motion_control_stop() turn the gates off.
     if (target_rad_s[i] == 0.0f) {
-      stop_motor(i);
+      if (motor_live[i]) {
+        motors[i]->target = 0.0f;
+      }
     } else if (!motor_live[i]) {
       start_motor(i);
     } else {
@@ -678,6 +667,53 @@ static bool parse_float(const char **text, float *value) {
   *text = s;
   *value = sign * parsed;
   return true;
+}
+
+void motion_control_set_speed(int index, float rad_s) {
+  if (index < kMotor0Index || index >= kMotorCount) {
+    return;
+  }
+  rad_s = clamp_velocity(rad_s);
+  const bool should_run = rad_s != 0.0f;
+  if (fabsf(rad_s - target_rad_s[index]) < 0.25f && motor_live[index] == should_run) {
+    return;
+  }
+  target_rad_s[index] = rad_s;
+  motion_control_arm(true);
+}
+
+void motion_control_stop(int index) {
+  if (index < kMotor0Index || index >= kMotorCount ||
+      (!motor_live[index] && target_rad_s[index] == 0.0f)) {
+    return;
+  }
+  stop_motor(index);
+  armed = motor_live[kMotor0Index] || motor_live[kMotor1Index] || motor_live[kMotor2Index];
+}
+
+void motion_control_hold_speed(int index, float rad_s) {
+  if (index < kMotor0Index || index >= kMotorCount) {
+    return;
+  }
+  if (sensorless[index].emergency_stopped) {
+    return;
+  }
+  rad_s = clamp_velocity(rad_s);
+  if (rad_s == 0.0f) {
+    if (!motor_live[index] || target_rad_s[index] == 0.0f) {
+      return;
+    }
+    target_rad_s[index] = 0.0f;
+    motors[index]->target = 0.0f;
+    return;
+  }
+  target_rad_s[index] = rad_s;
+  if (!motor_live[index]) {
+    start_motor(index);
+  } else {
+    motors[index]->target = rad_s;
+  }
+  armed = true;
 }
 
 static void apply_targets() {
@@ -793,6 +829,10 @@ static void handle_command(char *line) {
     apply_targets();
     return;
   }
+  if (std::strcmp(line, "rx") == 0) {
+    receiver_input_print();
+    return;
+  }
   if (std::strcmp(line, "recover") == 0) {
     g_force_recovery = true;
     printf("recover\r\n");
@@ -809,7 +849,7 @@ static void handle_command(char *line) {
     printf("torque %u\r\n", g_torque_allowed ? 1U : 0U);
     return;
   }
-  printf("commands: spin [rad/s] | m <motor-index> <rad/s> | rate <hz> | cap <n> | capdiv <n> | recover | torque <0|1> | stop\r\n");
+  printf("commands: spin [rad/s] | m <motor-index> <rad/s> | rate <hz> | cap <n> | capdiv <n> | rx | recover | torque <0|1> | stop\r\n");
 }
 
 static void begin_stall_recovery(SensorlessState &state) {
@@ -1331,7 +1371,9 @@ static void run_sensorless(int index) {
        (s.high_frac_baseline < kStallHighFractionHeadroom &&
         s.current_high_frac > s.high_frac_baseline + kStallHighFractionRise));
   const bool stalled = speed_settled && (s.current_slow > kStallCurrentA || pattern_stall);
-  if (stall_window_open && stalled) {
+  // A zero throttle command is an idle, not a stall. Recovering here would
+  // throw away the closed-loop field the stick is about to use again.
+  if (stall_window_open && stalled && fabsf(cmd) >= kStallFloorMinSpeed) {
     if (s.stall_samples < kStallDetectSamples) {
       ++s.stall_samples;
     }
@@ -1395,8 +1437,10 @@ static void run_sensorless(int index) {
   float voltage_magnitude = bemf_voltage + torque_margin + s.voltage_trim;
   // Do not step from the 0.5 V ramp exit up to the 0.7 V floor. That step is
   // the current spike after the ramp. Grow the floor only once settled.
+  const float running_floor =
+      fabsf(cmd) < kIdleCommandRadS ? kIdleHoldVoltageV : kMinimumRunningVoltageV;
   const float settled_floor =
-      speed_settled ? fminf(kMinimumRunningVoltageV,
+      speed_settled ? fminf(running_floor,
                             kSettledFloorStartV +
                                 s.recovery_clear_samples * kControlPeriodS * kSettledFloorRisePerSecondV)
                     : kUnsettledVoltageFloorV;
@@ -1500,7 +1544,25 @@ static void poll_usb() {
   }
 }
 
+static void poll_battery_offset_latch() {
+  const float battery = board_battery_voltage();
+  if (battery < kBatteryRemovedVoltageV) {
+    battery_offset_latched = false;
+    return;
+  }
+  if (battery_offset_latched || battery < kMinimumCalibrationBatteryVoltageV) {
+    return;
+  }
+  if (motor_live[kMotor0Index] || motor_live[kMotor1Index] || motor_live[kMotor2Index]) {
+    return;
+  }
+  calibrate_current_offsets();
+  battery_offset_latched = true;
+  printf("battery %4.1f V  current offsets calibrated\r\n", static_cast<double>(battery));
+}
+
 void motion_control_loop() {
+  poll_battery_offset_latch();
   poll_usb();
 
   static uint32_t last_telemetry_us = 0;

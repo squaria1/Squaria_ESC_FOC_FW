@@ -1,5 +1,6 @@
 #include "board.h"
 #include "motion_control.h"
+#include "receiver_input.h"
 
 #include <stdio.h>
 #include <unistd.h>
@@ -307,37 +308,6 @@ static void pwm_timer_init(TIM_HandleTypeDef *htim, TIM_TypeDef *instance) {
   check(HAL_TIMEx_ConfigBreakDeadTime(htim, &break_dt));
   htim->Instance->ARR = kPwmArr;
   __HAL_TIM_MOE_DISABLE(htim);
-}
-
-static void rx_attach_pins() {
-  gpio_af(GPIOD, GPIO_PIN_3 | GPIO_PIN_4 | GPIO_PIN_6 | GPIO_PIN_7, GPIO_AF2_TIM2, GPIO_NOPULL,
-          GPIO_SPEED_FREQ_LOW);
-  gpio_af(GPIOB, GPIO_PIN_4 | GPIO_PIN_5, GPIO_AF2_TIM3, GPIO_NOPULL, GPIO_SPEED_FREQ_LOW);
-}
-
-static void rx_timer_init(TIM_HandleTypeDef *htim, TIM_TypeDef *instance, const uint32_t *channels,
-                          uint32_t channel_count) {
-  htim->Instance = instance;
-  htim->Init.Prescaler = 0;
-  htim->Init.CounterMode = TIM_COUNTERMODE_UP;
-  htim->Init.Period = (instance == TIM2) ? 0xFFFFFFFFUL : 0xFFFFUL;
-  htim->Init.ClockDivision = TIM_CLOCKDIVISION_DIV1;
-  htim->Init.AutoReloadPreload = TIM_AUTORELOAD_PRELOAD_DISABLE;
-  check(HAL_TIM_IC_Init(htim));
-
-  TIM_MasterConfigTypeDef master = {};
-  master.MasterOutputTrigger = TIM_TRGO_RESET;
-  master.MasterSlaveMode = TIM_MASTERSLAVEMODE_DISABLE;
-  check(HAL_TIMEx_MasterConfigSynchronization(htim, &master));
-
-  TIM_IC_InitTypeDef ic = {};
-  ic.ICPolarity = TIM_INPUTCHANNELPOLARITY_RISING;
-  ic.ICSelection = TIM_ICSELECTION_DIRECTTI;
-  ic.ICPrescaler = TIM_ICPSC_DIV1;
-  ic.ICFilter = 0;
-  for (uint32_t i = 0; i < channel_count; ++i) {
-    check(HAL_TIM_IC_ConfigChannel(htim, &ic, channels[i]));
-  }
 }
 
 static void tim5_init() {
@@ -693,11 +663,7 @@ void setup() {
   adc_rank(&hadc5, ADC_CHANNEL_6, ADC_REGULAR_RANK_1, ADC_SAMPLETIME_47CYCLES_5);
   adc_rank(&hadc5, ADC_CHANNEL_12, ADC_REGULAR_RANK_2, ADC_SAMPLETIME_640CYCLES_5);
 
-  rx_attach_pins();
-  const uint32_t rx_ch14[] = {TIM_CHANNEL_1, TIM_CHANNEL_2, TIM_CHANNEL_3, TIM_CHANNEL_4};
-  const uint32_t rx_ch56[] = {TIM_CHANNEL_1, TIM_CHANNEL_2};
-  rx_timer_init(&htim_rx, TIM2, rx_ch14, 4);
-  rx_timer_init(&htim_rx56, TIM3, rx_ch56, 2);
+  receiver_input_init();
   tim4_init();
   tim5_init();
   usart1_init();
@@ -730,5 +696,6 @@ void setup() {
 }
 
 void loop() {
+  receiver_input_poll();
   motion_control_loop();
 }
