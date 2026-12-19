@@ -33,6 +33,11 @@ static constexpr uint32_t kLinkTimeoutMs = 80;
 // An explicit CH6 low still disarms on the next valid frame.
 static constexpr uint32_t kLinkLossHoldMs = 1500;
 static constexpr uint32_t kCaptureIrqPriority = 15;
+// 5% to 10% is 300 rad/s, so a few microseconds of pulse jitter is about 1 rad/s.
+// Average that many new frames, then ignore anything smaller than the hold.
+// Raise the frame count or the hold if cmd still wanders with the stick still.
+static constexpr float kThrottleAverageFrames = 10.0f;
+static constexpr float kThrottleCommandHoldRadS = 0.5f;
 
 struct ChannelHardware {
   TIM_TypeDef *tim;
@@ -58,6 +63,10 @@ static volatile uint16_t published_period_us[kChannelCount];
 static volatile uint32_t published_frame_ms[kChannelCount];
 static volatile uint8_t published_valid[kChannelCount];
 static bool throttle_engaged = false;
+static bool throttle_average_seeded = false;
+static float throttle_duty_average = 0.0f;
+static float throttle_held_rad_s = 0.0f;
+static uint32_t throttle_frame_ms = 0;
 static bool motors_armed = false;
 static bool was_armed = false;
 static bool three_motor_mode = false;
@@ -169,6 +178,26 @@ float receiver_input_duty(int channel) {
          static_cast<float>(published_period_us[channel]);
 }
 
+static float averaged_throttle_duty() {
+  if (!receiver_input_valid(kThrottleChannel)) {
+    throttle_average_seeded = false;
+    return 0.0f;
+  }
+  const uint32_t frame_ms = published_frame_ms[kThrottleChannel];
+  const float duty = receiver_input_duty(kThrottleChannel);
+  if (!throttle_average_seeded || frame_ms != throttle_frame_ms) {
+    if (!throttle_average_seeded) {
+      throttle_duty_average = duty;
+      throttle_average_seeded = true;
+    } else {
+      throttle_duty_average +=
+          (duty - throttle_duty_average) / kThrottleAverageFrames;
+    }
+    throttle_frame_ms = frame_ms;
+  }
+  return throttle_duty_average;
+}
+
 static float speed_from_duty(float duty) {
   if (duty <= kOffDuty) {
     return 0.0f;
@@ -216,6 +245,8 @@ void receiver_input_poll() {
     }
     three_motor_mode = false;
     mode_invalid_since_ms = 0;
+    throttle_average_seeded = false;
+    throttle_held_rad_s = 0.0f;
     return;
   }
   was_armed = true;
@@ -232,7 +263,7 @@ void receiver_input_poll() {
   }
   float speed = 0.0f;
   if (receiver_input_valid(kThrottleChannel)) {
-    const float duty = receiver_input_duty(kThrottleChannel);
+    const float duty = averaged_throttle_duty();
     if (throttle_engaged) {
       if (duty <= kOffDuty) {
         throttle_engaged = false;
@@ -240,9 +271,19 @@ void receiver_input_poll() {
     } else if (duty >= kThrottleStartDuty) {
       throttle_engaged = true;
     }
-    speed = throttle_engaged ? speed_from_duty(duty) : 0.0f;
+    if (!throttle_engaged) {
+      throttle_held_rad_s = 0.0f;
+    } else {
+      const float filtered = speed_from_duty(duty);
+      const float delta = filtered - throttle_held_rad_s;
+      if (delta >= kThrottleCommandHoldRadS || delta <= -kThrottleCommandHoldRadS) {
+        throttle_held_rad_s = filtered;
+      }
+      speed = throttle_held_rad_s;
+    }
   } else {
     throttle_engaged = false;
+    throttle_held_rad_s = 0.0f;
   }
   const int commanded = three_motor_mode ? kMotorCount : 1;
   for (int index = 0; index < kMotorCount; ++index) {
