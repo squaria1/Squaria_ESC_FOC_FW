@@ -1,3 +1,9 @@
+/**
+ * @file stm32g4xx_it.cpp
+ * @brief DMA IRQ forwarders and the TIM1 update wrapper.
+ *
+ * Vectors already exported by the Arduino core or the USB library are not redefined.
+ */
 #include "stm32g4xx_it.h"
 
 #include "board.h"
@@ -13,6 +19,9 @@
 
 extern "C" void __real_TIM1_UP_TIM16_IRQHandler(void);
 
+/**
+ * @brief TIM1 update wrapper. Runs the sensorless step, then the core handler.
+ */
 extern "C" void __wrap_TIM1_UP_TIM16_IRQHandler(void) {
   if ((TIM1->SR & TIM_SR_UIF) != 0U && (TIM1->DIER & TIM_DIER_UIE) != 0U) {
     TIM1->SR = ~TIM_SR_UIF;
