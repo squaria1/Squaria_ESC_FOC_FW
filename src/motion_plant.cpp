@@ -1,10 +1,14 @@
 /**
  * @file motion_plant.cpp
- * @brief SimpleFOC objects and the C plant API.
+ * @brief SimpleFOC plant. Built unless MOTION_PLANT_BAREMETAL is defined.
  *
- * The sensorless loop never names a SimpleFOC type. Replacing this file is the
- * port step that removes the C++ motor library.
+ * The sensorless loop never names a SimpleFOC type. Hall, encoder, and
+ * commander code are not used here; this file only binds the 6-PWM driver and
+ * forwards setPhaseVoltage.
  */
+#include "motion_plant_select.h"
+#ifndef MOTION_PLANT_BAREMETAL
+
 #include "motion_plant.h"
 #include "motion_plant_simplefoc.h"
 #include "motion_state.h"
@@ -45,12 +49,6 @@ static BLDCMotor *const motors[kMotorCount] = {&motor0, &motor1, &motor2};
 static BLDCDriver6PWM *const drivers[kMotorCount] = {&driver0, &driver1, &driver2};
 static InlineCurrentSense *const currents[kMotorCount] = {&current0, &current1, &current2};
 static TIM_HandleTypeDef *const pwm_timers[kMotorCount] = {&htim_mot0, &htim_mot1, &htim_mot2};
-
-const MotorBinding kMotorBind[kMotorCount] = {
-    {PA0, PA6, PB1, GPIO_PIN_13, TIM1},
-    {PA1, PA7, PE14, GPIO_PIN_14, TIM8},
-    {PE9, PE15, PE8, GPIO_PIN_15, TIM20},
-};
 
 void motion_plant_bind_driver(BLDCDriver6PWM *driver, TIM_HandleTypeDef *htim, STM32DriverParams *hw) {
   *hw = {};
@@ -99,15 +97,6 @@ void motion_plant_bind_motor(BLDCMotor *motor, BLDCDriver6PWM *driver, InlineCur
   sense->linkDriver(driver);
   sense->initialized = true;
   motor->linkCurrentSense(sense);
-}
-
-void motion_plant_hold_outputs(TIM_HandleTypeDef *htim) {
-  TIM_TypeDef *tim = htim->Instance;
-  LL_TIM_CC_EnableChannel(tim, LL_TIM_CHANNEL_CH1 | LL_TIM_CHANNEL_CH1N | LL_TIM_CHANNEL_CH2 |
-                                   LL_TIM_CHANNEL_CH2N | LL_TIM_CHANNEL_CH3 | LL_TIM_CHANNEL_CH3N);
-  LL_TIM_EnableCounter(tim);
-  tim->SR = ~(TIM_SR_BIF | TIM_SR_B2IF);
-  tim->BDTR = (tim->BDTR & ~(TIM_BDTR_BKE | TIM_BDTR_BK2E)) | TIM_BDTR_MOE;
 }
 
 void motion_plant_calibrate_offsets(void) {
@@ -251,3 +240,5 @@ void motion_plant_phase_currents(int index, float *ia, float *ib, float *ic) {
   *ib = sample.b;
   *ic = sample.c;
 }
+
+#endif /* !MOTION_PLANT_BAREMETAL */

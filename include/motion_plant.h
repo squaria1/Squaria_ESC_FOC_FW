@@ -1,11 +1,11 @@
 /**
  * @file motion_plant.h
- * @brief C boundary around the SimpleFOC motor, driver, and current-sense objects.
+ * @brief C plant API used by the sensorless loop.
  *
- * SimpleFOC is a C++ library. Everything that names BLDCMotor, BLDCDriver6PWM,
- * or InlineCurrentSense stays in motion_plant.cpp. The rest of the firmware
- * talks to the plant through this header, which is valid C. Replacing SimpleFOC
- * means reimplementing these functions, not editing the sensorless loop.
+ * Two implementations provide these functions. motion_plant.cpp is the
+ * SimpleFOC plant. motion_plant_baremetal.c is the sine-PWM plant. Select one
+ * with MOTION_PLANT_BAREMETAL in motion_plant_select.h. The sensorless loop
+ * does not include either implementation.
  */
 #ifndef MOTION_PLANT_H
 #define MOTION_PLANT_H
@@ -71,15 +71,17 @@ void motion_plant_stop(int index);
 void motion_plant_start(int index);
 
 /**
- * @brief Disable the SimpleFOC motor object without clearing command state.
+ * @brief Force the phase compare values to zero without clearing command state.
  * @param index Motor index, 0..2.
  */
 void motion_plant_disable(int index);
 
 /**
- * @brief Write the SimpleFOC open-loop target used by setPhaseVoltage bookkeeping.
+ * @brief Store the mechanical target used as plant bookkeeping.
  * @param index Motor index, 0..2.
  * @param rad_s Mechanical target in rad/s.
+ *
+ * The sensorless loop owns the angle. This does not start an integrator.
  */
 void motion_plant_set_target(int index, float rad_s);
 
@@ -93,11 +95,14 @@ void motion_plant_set_target(int index, float rad_s);
 void motion_plant_phase_terminals(int index, float *ua, float *ub, float *uc);
 
 /**
- * @brief Apply a polar voltage through SimpleFOC's 6-PWM modulator.
+ * @brief Apply a polar voltage with centered sine PWM.
  * @param index Motor index, 0..2.
  * @param uq Q-axis voltage, V.
  * @param ud D-axis voltage, V.
  * @param electrical_angle Electrical angle, rad.
+ *
+ * SimpleFOC and the bare-metal plant both use inverse Park, inverse Clarke,
+ * then add supply/2. The reported terminal voltages are those centered values.
  */
 void motion_plant_set_phase_voltage(int index, float uq, float ud, float electrical_angle);
 
