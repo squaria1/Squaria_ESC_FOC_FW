@@ -8,6 +8,11 @@
 #include <Arduino.h>
 #include <unistd.h>
 
+extern "C" {
+#include "usbd_cdc_if.h"
+extern __IO bool dtrState;
+}
+
 /** @brief SWO pin frequency, Hz. Viewer pin-freq must match. */
 #define kSwoHz (2000000UL)
 
@@ -68,20 +73,55 @@ void board_swo_init() {
   ITM->TER = 1U;
 }
 
+extern "C" uint32_t board_debug_write(const uint8_t *data, uint32_t length) {
+  if (data == nullptr || length == 0U) {
+    return 0U;
+  }
+  uint32_t queued = 0U;
+  if (CDC_connected()) {
+    const uint32_t room = (uint32_t)CDC_TransmitQueue_WriteSize(&TransmitQueue);
+    queued = length < room ? length : room;
+    if (queued > 0U) {
+      CDC_TransmitQueue_Enqueue(&TransmitQueue, data, queued);
+      CDC_continue_transmit();
+    }
+  }
+  const uint32_t mirror = length < 64U ? length : 64U;
+  for (uint32_t i = 0U; i < mirror; ++i) {
+    board_swo_putc(data[i]);
+  }
+  return queued;
+}
+
+extern "C" bool board_usb_dtr(void) {
+  return dtrState;
+}
+
+extern "C" int board_usb_getc(void) {
+  const int ch = CDC_ReceiveQueue_Dequeue(&ReceiveQueue);
+  (void)CDC_resume_receive();
+  return ch;
+}
+
+extern "C" uint32_t board_debug_puts(const char *text) {
+  if (text == nullptr) {
+    return 0U;
+  }
+  uint32_t length = 0U;
+  while (text[length] != '\0') {
+    ++length;
+  }
+  return board_debug_write(reinterpret_cast<const uint8_t *>(text), length);
+}
+
 extern "C" int _write(int file, char *ptr, int len) {
   if (file == STDOUT_FILENO || file == STDERR_FILENO) {
-    if (len > 0 && SerialUSB.dtr() &&
-        SerialUSB.availableForWrite() >= len) {
-      SerialUSB.write(reinterpret_cast<uint8_t *>(ptr), static_cast<size_t>(len));
-    }
     if (len > 0) {
-      for (int i = 0; i < len; ++i) {
-        board_swo_putc(static_cast<uint8_t>(ptr[i]));
-      }
+      (void)board_debug_write(reinterpret_cast<const uint8_t *>(ptr), static_cast<uint32_t>(len));
     }
     return len;
   }
-  if (file != STDIN_FILENO) {
+  if (file != STDIN_FILENO && len > 0) {
     reinterpret_cast<Print *>(file)->write(reinterpret_cast<uint8_t *>(ptr),
                                            static_cast<size_t>(len));
   }

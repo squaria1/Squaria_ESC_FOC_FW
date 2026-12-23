@@ -12,8 +12,9 @@
 #include "motion_control.h"
 #include "receiver_input.h"
 
+#include "foc_text.h"
+
 #include <Arduino.h>
-#include <stdio.h>
 #include <stm32_def.h>
 
 void setup() {
@@ -84,10 +85,9 @@ void setup() {
 
   board_swo_init();
   motion_control_init();
-  printf("\r\nSquaria FOC G474VB  SYSCLK %lu Hz\r\n"
-         "PWM %lu Hz center-aligned  deadtime %lu ns  gates OFF\r\n",
-         static_cast<unsigned long>(HAL_RCC_GetSysClockFreq()),
-         static_cast<unsigned long>(kPwmHz), static_cast<unsigned long>(kDeadTimeNs));
+  foc_printf("\r\nSquaria FOC G474VB  SYSCLK %u Hz\r\n"
+             "PWM %u Hz center-aligned  deadtime %u ns  gates OFF\r\n",
+             HAL_RCC_GetSysClockFreq(), kPwmHz, kDeadTimeNs);
 }
 
 void loop() {

@@ -13,9 +13,9 @@
 #include "motion_state.h"
 #include "motion_telemetry.h"
 #include "sensorless_types.h"
+#include "foc_text.h"
 
 #include <math.h>
-#include <stdio.h>
 
 void motion_control_init(void) {
   motion_plant_init();
@@ -28,34 +28,24 @@ void motion_control_init(void) {
     battery_offset_latched = true;
   }
 
-  printf("USB commands: spin [rad/s] | m <%u-%u> <rad/s> | rate <%u-%u> | rx | cal | stop\r\n"
-         "plots: PlotJuggler CSV on this USB CDC port. Use `rate <%u-%u>` to set the stream rate.\r\n"
-         "CSV mode fields: %u=idle, %u=startup, %u=closed, %u=emergency, %u=torque.\r\n"
-         "spin alone is %4.1f rad/s, clamped to +/- %3.1f. Gates stay off until then.\r\n"
-         "V_BATT %5.2f V (PD8 ADC5_IN12)\r\n"
-         "offsets V  I0 %5.3f %5.3f %5.3f  I1 %5.3f %5.3f %5.3f  I2 %5.3f %5.3f %5.3f\r\n"
-         "raw counts  I0 %4u %4u %4u  I1 %4u %4u %4u  I2 %4u %4u %4u\r\n",
-         (unsigned)(kMotor0Index),
-         (unsigned)(kMotorCount - 1),
-         (unsigned)(kMinimumTelemetryRateHz),
-         (unsigned)(kMaximumTelemetryRateHz),
-         (unsigned)(kMinimumTelemetryRateHz),
-         (unsigned)(kMaximumTelemetryRateHz),
-         (unsigned)(TELEMETRY_MODE_IDLE),
-         (unsigned)(TELEMETRY_MODE_STARTUP),
-         (unsigned)(TELEMETRY_MODE_CLOSED_LOOP),
-         (unsigned)(TELEMETRY_MODE_EMERGENCY),
-         (unsigned)(TELEMETRY_MODE_TORQUE),
-         (double)(kSlowRadS), (double)(kMaxCmdRadS),
-         (double)(board_battery_voltage()),
-         (double)(motion_plant_offset_volts(0, 0)), (double)(motion_plant_offset_volts(0, 1)),
-         (double)(motion_plant_offset_volts(0, 2)), (double)(motion_plant_offset_volts(1, 0)),
-         (double)(motion_plant_offset_volts(1, 1)), (double)(motion_plant_offset_volts(1, 2)),
-         (double)(motion_plant_offset_volts(2, 0)), (double)(motion_plant_offset_volts(2, 1)),
-         (double)(motion_plant_offset_volts(2, 2)), board_adc_raw(motion_plant_sense_pin(0, 0)),
-         board_adc_raw(motion_plant_sense_pin(0, 1)), board_adc_raw(motion_plant_sense_pin(0, 2)), board_adc_raw(motion_plant_sense_pin(1, 0)),
-         board_adc_raw(motion_plant_sense_pin(1, 1)), board_adc_raw(motion_plant_sense_pin(1, 2)), board_adc_raw(motion_plant_sense_pin(2, 0)),
-         board_adc_raw(motion_plant_sense_pin(2, 1)), board_adc_raw(motion_plant_sense_pin(2, 2)));
+  foc_printf("USB commands: spin [rad/s] | m <%u-%u> <rad/s> | rate <%u-%u> | rx | cal | stop\r\n"
+             "plots: PlotJuggler CSV on this USB CDC port. Use `rate <%u-%u>` to set the stream rate.\r\n"
+             "CSV mode fields: %u=idle, %u=startup, %u=closed, %u=emergency, %u=torque.\r\n"
+             "spin alone is %4.1f rad/s, clamped to +/- %3.1f. Gates stay off until then.\r\n"
+             "V_BATT %5.2f V (PD8 ADC5_IN12)\r\n"
+             "offsets V  I0 %5.3f %5.3f %5.3f  I1 %5.3f %5.3f %5.3f  I2 %5.3f %5.3f %5.3f\r\n"
+             "raw counts  I0 %4u %4u %4u  I1 %4u %4u %4u  I2 %4u %4u %4u\r\n",
+             kMotor0Index, kMotorCount - 1, kMinimumTelemetryRateHz, kMaximumTelemetryRateHz,
+             kMinimumTelemetryRateHz, kMaximumTelemetryRateHz, TELEMETRY_MODE_IDLE, TELEMETRY_MODE_STARTUP,
+             TELEMETRY_MODE_CLOSED_LOOP, TELEMETRY_MODE_EMERGENCY, TELEMETRY_MODE_TORQUE, kSlowRadS, kMaxCmdRadS,
+             board_battery_voltage(), motion_plant_offset_volts(0, 0), motion_plant_offset_volts(0, 1),
+             motion_plant_offset_volts(0, 2), motion_plant_offset_volts(1, 0), motion_plant_offset_volts(1, 1),
+             motion_plant_offset_volts(1, 2), motion_plant_offset_volts(2, 0), motion_plant_offset_volts(2, 1),
+             motion_plant_offset_volts(2, 2), board_adc_raw(motion_plant_sense_pin(0, 0)),
+             board_adc_raw(motion_plant_sense_pin(0, 1)), board_adc_raw(motion_plant_sense_pin(0, 2)),
+             board_adc_raw(motion_plant_sense_pin(1, 0)), board_adc_raw(motion_plant_sense_pin(1, 1)),
+             board_adc_raw(motion_plant_sense_pin(1, 2)), board_adc_raw(motion_plant_sense_pin(2, 0)),
+             board_adc_raw(motion_plant_sense_pin(2, 1)), board_adc_raw(motion_plant_sense_pin(2, 2)));
 }
 
 void motion_control_arm(bool on) {

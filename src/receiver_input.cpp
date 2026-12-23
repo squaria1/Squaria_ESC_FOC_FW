@@ -9,12 +9,11 @@
 #include "receiver_input_internal.h"
 
 #include "board.h"
+#include "foc_text.h"
 #include "motion_control.h"
 
 #include <HardwareTimer.h>
 #include <stm32g4xx_ll_gpio.h>
-
-#include <cstdio>
 
 // Pinout: PD3 TIM2_CH1 RX_CH1, PD4 TIM2_CH2 RX_CH2, PD7 TIM2_CH3 RX_CH3,
 // PD6 TIM2_CH4 RX_CH4, PB4 TIM3_CH1 RX_CH5, PB5 TIM3_CH2 RX_CH6.
@@ -88,8 +87,31 @@ void receiver_on_capture(int index, uint32_t stamp, bool pin_high, bool overcapt
 static HardwareTimer rx_tim2;
 static HardwareTimer rx_tim3;
 
+/**
+ * @brief Read a capture/compare register in timer ticks.
+ * @param timer Capture timer.
+ * @param channel HardwareTimer channel, 1..4.
+ * @return CCR value. Does not call HardwareTimer::getCaptureCompare(), whose
+ *         microsecond case is compiled with a double literal.
+ */
+static uint32_t receiver_capture_ticks(HardwareTimer *timer, uint32_t channel) {
+  TIM_TypeDef *instance = timer->getHandle()->Instance;
+  switch (channel) {
+    case 1U:
+      return LL_TIM_OC_GetCompareCH1(instance);
+    case 2U:
+      return LL_TIM_OC_GetCompareCH2(instance);
+    case 3U:
+      return LL_TIM_OC_GetCompareCH3(instance);
+    case 4U:
+      return LL_TIM_OC_GetCompareCH4(instance);
+    default:
+      return 0U;
+  }
+}
+
 void receiver_handle_edge(int index, HardwareTimer *timer, uint32_t channel) {
-  const uint32_t stamp = timer->getCaptureCompare(channel, TICK_COMPARE_FORMAT);
+  const uint32_t stamp = receiver_capture_ticks(timer, channel);
   const bool pin_high = (channels[index].port->IDR & channels[index].pin) != 0U;
   receiver_on_capture(index, stamp, pin_high, false);
 }
@@ -265,16 +287,14 @@ void receiver_input_poll() {
 }
 
 void receiver_input_print() {
-  printf("rx");
+  foc_printf("rx");
   for (int channel = 0; channel < kChannelCount; ++channel) {
     if (!receiver_input_valid(channel)) {
-      printf("  CH%u ----", static_cast<unsigned>(channel + 1));
+      foc_printf("  CH%u ----", (unsigned)(channel + 1));
       continue;
     }
-    printf("  CH%u %5.2f%% %u/%u us", static_cast<unsigned>(channel + 1),
-           static_cast<double>(receiver_input_duty(channel) * 100.0f),
-           static_cast<unsigned>(published_high_us[channel]),
-           static_cast<unsigned>(published_period_us[channel]));
+    foc_printf("  CH%u %5.2f%% %u/%u us", (unsigned)(channel + 1), receiver_input_duty(channel) * 100.0f,
+               published_high_us[channel], published_period_us[channel]);
   }
-  printf("  %s  %s\r\n", motors_armed ? "armed" : "safe", three_motor_mode ? "motors 3" : "motors 1");
+  foc_printf("  %s  %s\r\n", motors_armed ? "armed" : "safe", three_motor_mode ? "motors 3" : "motors 1");
 }

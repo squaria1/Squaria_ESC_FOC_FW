@@ -228,7 +228,7 @@
 /**
  * @brief kSecondsPerMicrosecond
  */
-#define kSecondsPerMicrosecond (1.0e-6)
+#define kSecondsPerMicrosecond (1.0e-6f)
 
 /**
  * @brief kRadiansPerRevolution

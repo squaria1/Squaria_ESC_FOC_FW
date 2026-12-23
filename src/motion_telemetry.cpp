@@ -2,18 +2,19 @@
  * @file motion_telemetry.cpp
  * @brief PlotJuggler CSV publisher and the ISR fast-capture ring.
  *
- * SerialUSB and micros()/millis() are the C++ dependencies. The published
- * columns and mode numbers are unchanged.
+ * micros()/millis() are the remaining C++ dependencies. USB bytes go through
+ * board_debug_write(). The published columns and mode numbers are unchanged.
  */
 #include "motion_telemetry.h"
 
 #include "board.h"
+#include "board_debug.h"
 #include "foc_config.h"
+#include "foc_text.h"
 #include "motion_plant.h"
 #include "motion_state.h"
 
 #include <Arduino.h>
-#include <stdio.h>
 
 static const char kCsvHeader[] =
     "time,cmd0,est0,cmd1,est1,cmd2,est2,"
@@ -82,7 +83,7 @@ void motion_telemetry_poll_battery(void) {
   }
   motion_plant_calibrate_offsets();
   battery_offset_latched = true;
-  printf("battery %4.1f V  current offsets calibrated\r\n", (double)(battery));
+  foc_printf("battery %4.1f V  current offsets calibrated\r\n", battery);
 }
 
 void motion_telemetry_publish(void) {
@@ -101,7 +102,7 @@ void motion_telemetry_publish(void) {
   static size_t pending_offset = 0;
   const uint32_t now = millis();
   const uint32_t now_us = micros();
-  const bool dtr = SerialUSB.dtr();
+  const bool dtr = board_usb_dtr();
   if (dtr && (last_slow_ms == 0U ||
               (now - last_slow_ms) >= kSlowTelemetryUpdatePeriodMs)) {
     const uint32_t previous_slow_ms = last_slow_ms;
@@ -161,43 +162,29 @@ void motion_telemetry_publish(void) {
         motion_plant_phase_currents(kMotor0Index, &i0a, &i0b, &i0c);
         motion_plant_phase_currents(kMotor1Index, &i1a, &i1b, &i1c);
         motion_plant_phase_currents(kMotor2Index, &i2a, &i2b, &i2c);
-        const int length = snprintf(
+        const size_t length = foc_snprintf(
             telemetry, sizeof(telemetry),
             "%.6f,"
             "%.2f,%.2f,%.2f,%.2f,%.2f,%.2f,"
             "%.3f,%.3f,%.3f,%.3f,%.3f,%.3f,%.3f,%.3f,%.3f,"
             "%.3f,%.3f,%.3f,%.3f,%.3f,%.3f,"
             "%.1f,%u,%u,%u,%u,%u,%u,%u,%u,%u,%.0f,%.0f,,,,,,,,\n",
-            (double)(now_us) * kSecondsPerMicrosecond,
-            (double)(target_rad_s[kMotor0Index]),
-            (double)(sensorless[kMotor0Index].mechanical_velocity),
-            (double)(target_rad_s[kMotor1Index]),
-            (double)(sensorless[kMotor1Index].mechanical_velocity),
-            (double)(target_rad_s[kMotor2Index]),
-            (double)(sensorless[kMotor2Index].mechanical_velocity),
-            (double)(i0a), (double)(i0b), (double)(i0c),
-            (double)(i1a), (double)(i1b), (double)(i1c),
-            (double)(i2a), (double)(i2b), (double)(i2c),
-            (double)(sensorless[kMotor0Index].q_voltage),
-            (double)(sensorless[kMotor1Index].q_voltage),
-            (double)(sensorless[kMotor2Index].q_voltage),
-            (double)(sensorless[kMotor0Index].startup_voltage_command),
-            (double)(sensorless[kMotor1Index].startup_voltage_command),
-            (double)(sensorless[kMotor2Index].startup_voltage_command),
-            (double)(slow_vbat),
-            sensorless[kMotor0Index].startup_complete ? 1U : 0U,
-            sensorless[kMotor0Index].emergency_stopped ? 1U : 0U,
-            (unsigned)(motion_telemetry_mode(kMotor0Index)),
-            sensorless[kMotor1Index].startup_complete ? 1U : 0U,
-            sensorless[kMotor1Index].emergency_stopped ? 1U : 0U,
-            (unsigned)(motion_telemetry_mode(kMotor1Index)),
-            sensorless[kMotor2Index].startup_complete ? 1U : 0U,
-            sensorless[kMotor2Index].emergency_stopped ? 1U : 0U,
-            (unsigned)(motion_telemetry_mode(kMotor2Index)),
-            (double)(adc_hz), (double)(telem_hz));
-        if (length > 0 && (size_t)(length) < sizeof(telemetry)) {
+            (float)now_us * kSecondsPerMicrosecond, target_rad_s[kMotor0Index],
+            sensorless[kMotor0Index].mechanical_velocity, target_rad_s[kMotor1Index],
+            sensorless[kMotor1Index].mechanical_velocity, target_rad_s[kMotor2Index],
+            sensorless[kMotor2Index].mechanical_velocity, i0a, i0b, i0c, i1a, i1b, i1c, i2a, i2b, i2c,
+            sensorless[kMotor0Index].q_voltage, sensorless[kMotor1Index].q_voltage,
+            sensorless[kMotor2Index].q_voltage, sensorless[kMotor0Index].startup_voltage_command,
+            sensorless[kMotor1Index].startup_voltage_command, sensorless[kMotor2Index].startup_voltage_command,
+            slow_vbat, sensorless[kMotor0Index].startup_complete ? 1U : 0U,
+            sensorless[kMotor0Index].emergency_stopped ? 1U : 0U, (unsigned)motion_telemetry_mode(kMotor0Index),
+            sensorless[kMotor1Index].startup_complete ? 1U : 0U, sensorless[kMotor1Index].emergency_stopped ? 1U : 0U,
+            (unsigned)motion_telemetry_mode(kMotor1Index), sensorless[kMotor2Index].startup_complete ? 1U : 0U,
+            sensorless[kMotor2Index].emergency_stopped ? 1U : 0U, (unsigned)motion_telemetry_mode(kMotor2Index),
+            (float)adc_hz, (float)telem_hz);
+        if (length > 0U && length + 1U < sizeof(telemetry)) {
           pending = telemetry;
-          pending_length = (size_t)(length);
+          pending_length = length;
           pending_offset = 0;
         }
       }
@@ -209,43 +196,22 @@ void motion_telemetry_publish(void) {
     const FastSample sample = g_capture[g_capture_read];
     g_capture_read =
         (uint8_t)((g_capture_read + 1U) & kFastCaptureRingMask);
-    int length = snprintf(telemetry, sizeof(telemetry), "%.6f",
-                          (double)(sample.time_us) * kSecondsPerMicrosecond);
-    for (uint8_t i = 0; i < kFastCaptureLeadingEmptyColumns && length > 0 &&
-                         (size_t)(length) + 1U < sizeof(telemetry);
-         ++i) {
-      telemetry[length++] = ',';
-    }
-    if (length > 0 && (size_t)(length) < sizeof(telemetry)) {
-      const int extra = snprintf(
-          telemetry + length, sizeof(telemetry) - (size_t)(length),
-          "%.3f,%.3f,%.3f,%.3f,%.3f,%.3f,%.3f,%.2f\n",
-          (double)(sample.ia), (double)(sample.ib),
-          (double)(sample.ic), (double)(sample.id),
-          (double)(sample.iq), (double)(sample.uq),
-          (double)(sample.theta), (double)(sample.est));
-      if (extra > 0 && (size_t)(length + extra) < sizeof(telemetry)) {
-        length += extra;
-      } else {
-        length = -1;
-      }
-    }
-    if (length > 0 && (size_t)(length) < sizeof(telemetry)) {
+    const size_t length = foc_snprintf(
+        telemetry, sizeof(telemetry),
+        "%.6f,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,%.3f,%.3f,%.3f,%.3f,%.3f,%.3f,%.3f,%.2f\n",
+        (float)sample.time_us * kSecondsPerMicrosecond, sample.ia, sample.ib, sample.ic, sample.id, sample.iq,
+        sample.uq, sample.theta, sample.est);
+    if (length > 0U && length + 1U < sizeof(telemetry)) {
       pending = telemetry;
-      pending_length = (size_t)(length);
+      pending_length = length;
       pending_offset = 0;
     }
   }
 
   if (dtr && pending != NULL && pending_offset < pending_length) {
-    const int available = SerialUSB.availableForWrite();
-    if (available > 0) {
-      const size_t remaining = pending_length - pending_offset;
-      const size_t chunk =
-          (size_t)(available) < remaining ? (size_t)(available) : remaining;
-      const size_t written = SerialUSB.write(
-          reinterpret_cast<const uint8_t *>(pending + pending_offset), chunk);
-      pending_offset += written;
-    }
+    const size_t written = board_debug_write(
+        reinterpret_cast<const uint8_t *>(pending + pending_offset),
+        (uint32_t)(pending_length - pending_offset));
+    pending_offset += written;
   }
 }
